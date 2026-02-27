@@ -1,0 +1,28 @@
+{
+    "sessions": [
+        {
+            "session_id": "63f8f5bec5bd25697b5baa8dfb9cebf46a32d5a6683594507c9741fbaaf6163f",
+            "user_id": 1,
+            "username": "admin",
+            "role": "admin",
+            "created_at": 1772209231,
+            "expires_at": 1772295631
+        },
+        {
+            "session_id": "dd52e0b3a5130a7a844ffb539114e7d00f300065dd9da4e6c49e6ea1c265eafa",
+            "user_id": 1,
+            "username": "admin",
+            "role": "admin",
+            "created_at": 1772209310,
+            "expires_at": 1772295710
+        },
+        {
+            "session_id": "a3af96512b91fdcd8db1a61ed86705ec973d7300239bedb14a1493c811b63ce1",
+            "user_id": 1,
+            "username": "admin",
+            "role": "admin",
+            "created_at": 1772209655,
+            "expires_at": 1772296055
+        }
+    ]
+}

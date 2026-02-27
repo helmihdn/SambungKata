@@ -1,0 +1,14 @@
+{
+    "users": [
+        {
+            "id": 1,
+            "username": "admin",
+            "email": "admin@sambungkata.local",
+            "password": "$2y$12$T0VHr1N\/eiNGmi1JihkZBOxbohjzKRal7KPqkzMcjzD7Q1yUUx62y",
+            "role": "admin",
+            "created_at": "2026-02-27 16:20:18",
+            "last_login": null,
+            "is_active": true
+        }
+    ]
+}
