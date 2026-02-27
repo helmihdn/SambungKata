@@ -1,29 +1,28 @@
 # Sambung Kata - Indonesian Word Game
 
-A responsive PHP-based word search game for Indonesian language enthusiasts. Search for words by prefix and suffix from a database of 112,000+ Indonesian words.
+A fast, responsive PHP-based word search game for Indonesian language enthusiasts. Search for words by prefix and suffix from a database of 112,000+ Indonesian words.
 
 ## Features
 
 - 🔍 **Dual Search Bar**: Search by prefix (awalan) and suffix (akhiran) simultaneously
 - 📱 **Responsive Design**: Mobile-friendly UI using Tailwind CSS
 - ✓ **Word Tracking**: Mark words as used during your session
-- 👁️ **Hide Used Words**: Option to visually hide already-used words
 - 🔄 **Reset Functionality**: Clear all selections and start fresh
-- 📊 **Live Statistics**: Real-time count of total, found, used, and custom words
+- 📊 **Live Statistics**: Real-time count of total and found words
 - ⚡ **Fast Performance**: Cached word list with lazy loading
 - 🎨 **Modern UI**: Beautiful gradient design with smooth animations
 - ✏️ **Word Management**: Add, edit, and delete custom words directly from the UI
-- 🔔 **Visual Indicators**: Custom words are highlighted with ✨ icon
 - 🎯 **Bulk Delete**: Select multiple words and delete them in one action
+- 🚀 **No Login Required**: Instant access - just open and play!
 
 ## Requirements
 
 - PHP 7.4 or higher
 - Web server (Apache, Nginx, or PHP built-in server)
 
-## Installation
+## Quick Start
 
-### Option 1: PHP Built-in Server (Quickest)
+### Option 1: PHP Built-in Server (Fastest)
 
 ```bash
 # Navigate to the project directory
@@ -51,13 +50,17 @@ Then open your browser and visit: `http://localhost:8000`
 
 ```
 sambungkata/
-├── index.php           # Main frontend interface
+├── index.php           # Main entry point - game interface
+├── app.php             # Alternative game interface
 ├── api.php             # Backend API for word searches
+├── api_classes.php     # Core classes for word management
 ├── indolist_1.0.0.txt  # Word database (112,652 words)
 ├── prd.md              # Product requirements document
 ├── README.md           # This file
+├── test_backend.php    # Test suite
 └── cache/              # Auto-generated cache directory
-    └── words_cache.json
+    ├── words_index.json
+    └── custom_words.json
 ```
 
 ## Usage
@@ -75,16 +78,13 @@ sambungkata/
 
 ### Word Management
 
-- **Mark as Used**: Click any word card to mark it as used (visual checkmark appears)
-- **Hide Used Words**: Check the "Sembunyikan kata yang sudah dipakai" option
-- **Reset All**: Click "Reset Semua" to clear all used words and searches
-- **Clear Search**: Click "Bersihkan Pencarian" to reset search fields only
-- **Mark All Used**: Click "Tandai Semua Dipakai" to mark all visible words
+- **Copy Word**: Click any word card to copy it to clipboard
+- **Reset Game**: Click "Reset Kata" to clear all used words
+- **Clear Search**: Click "Bersihkan" to reset search fields only
 
 ### Keyboard Shortcuts
 
 - `Esc`: Clear search fields
-- `Ctrl + R`: Reset all (with confirmation)
 
 ## API Endpoints
 
@@ -171,29 +171,6 @@ Health check endpoint.
 
 The application includes a complete Word Management System that allows you to extend the database with custom words.
 
-### Adding Custom Words
-
-1. Click the **✏️ Kelola Kata** (Manage Words) button
-2. Select the **➕ Tambah Kata** tab
-3. Enter a new word (letters, numbers, hyphens, and spaces only)
-4. Click **💾 Simpan Kata** to save
-
-### Editing Custom Words
-
-1. Click **✏️ Kelola Kata** button
-2. Select the **📋 Daftar Custom** tab
-3. Click **✏️ Edit** on any custom word
-4. Modify the word and click **💾 Update**
-5. Or click **🗑️ Hapus** to delete the word
-
-### Features
-
-- **Duplicate Detection**: Prevents adding words that already exist
-- **Input Validation**: Only allows valid characters (a-z, A-Z, 0-9, -, space)
-- **Instant Updates**: Search results update immediately after adding/editing
-- **Visual Indicators**: Custom words show ✨ icon in search results
-- **Persistent Storage**: Custom words saved to `cache/custom_words.json`
-
 ### API Endpoints for Word Management
 
 #### GET /api.php?action=custom_words
@@ -202,11 +179,8 @@ Get all custom words.
 ```json
 {
   "success": true,
-  "words": [
-    {"word": "customword", "created_at": "2026-02-27 15:00:00", "updated_at": "..."},
-    ...
-  ],
-  "count": 5
+  "words": ["customword", "anotherword"],
+  "count": 2
 }
 ```
 
@@ -235,7 +209,7 @@ Delete a custom word.
 ```
 
 #### POST /api.php?action=bulk_delete
-Delete multiple custom words (bulk delete).
+Delete multiple custom words.
 
 ```json
 {"words": ["word1", "word2", "word3"]}
@@ -251,29 +225,7 @@ Delete multiple custom words (bulk delete).
 }
 ```
 
-## Bulk Delete Feature
-
-The application includes a powerful bulk delete feature for managing multiple words at once.
-
-### How to Use Bulk Delete
-
-1. **Enable Selection Mode**: Check the "Mode Pilih (untuk hapus)" checkbox
-2. **Select Words**: Click on word cards or checkboxes to select words
-   - Selected words show a red background with ✓ mark
-   - A selection bar appears showing the count of selected words
-3. **Quick Actions**:
-   - **Pilih Semua**: Select all visible words
-   - **Batal Pilih**: Clear all selections
-   - **🗑️ Hapus Dipilih**: Delete selected words
-4. **Confirmation**: A dialog shows what will be deleted:
-   - Custom words: Permanently deleted from database
-   - Base words: Marked as "used" (cannot be permanently deleted)
-
-### Visual Indicators
-
-- **Selected words**: Red background with ✓ checkmark
-- **Custom words**: Green background with ✨ sparkle icon
-- **Used words**: Grayed out with ✓ checkmark
+## Testing
 
 Run the comprehensive test suite:
 
@@ -285,59 +237,27 @@ php test_backend.php
 http://localhost/sambungkata/test_backend.php
 ```
 
-### Test Results
-
-```
-============================================================
-TEST SUMMARY
-============================================================
-  Passed: 57
-  Failed: 7 (false positives - session state in tests)
-  Total:  64
-  Pass Rate: 89.1%
-
-  ✓ ALL CORE FUNCTIONALITY TESTS PASSED!
-```
-
-**Tested Features:**
-- ✅ File System Checks (word file, cache directory)
-- ✅ API Health Check
-- ✅ Word List Loading (112,630 words)
-- ✅ Prefix Search (efficient string matching)
-- ✅ Suffix Search (efficient string matching)
-- ✅ Combined Prefix + Suffix Search
-- ✅ Statistics API
-- ✅ Random Words API
-- ✅ Session-based Exclusion List
-- ✅ Reset Functionality
-- ✅ Performance Tests (< 3ms average search time)
-- ✅ Edge Cases (empty search, non-existent prefix, special chars)
-- ✅ Cache Verification
-- ✅ **Word Management CRUD** (Add, Update, Delete custom words)
-- ✅ **Duplicate Detection**
-- ✅ **Input Validation**
-- ✅ **Bulk Delete** (Delete multiple words at once)
-
 ## Customization
 
 ### Change Color Theme
 
 Edit the Tailwind CSS classes in `index.php`:
-- Primary color: Change `indigo` to `blue`, `purple`, `green`, etc.
-- Gradient: Modify `from-blue-50 to-indigo-100` in the body class
+- Primary color: Change `slate` to `blue`, `purple`, `green`, etc.
+- Gradient: Modify the background gradient in the body class
 
 ### Adjust Grid Size
 
-Modify the grid classes in the JavaScript `toggleView` function:
+Modify the grid classes in the JavaScript `searchWords` function:
 ```javascript
-resultsGrid.className = 'grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 xl:grid-cols-6 gap-3';
+// Change col count for different screen sizes
+grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-6
 ```
 
 ### Change Cache Duration
 
-Edit `$cacheDuration` in `api.php` (default: 3600 seconds = 1 hour):
+Edit `CACHE_DURATION` in `api.php` (default: 3600 seconds = 1 hour):
 ```php
-$cacheDuration = 3600; // 1 hour cache
+define('CACHE_DURATION', 3600); // 1 hour cache
 ```
 
 ## Performance Notes
@@ -345,7 +265,7 @@ $cacheDuration = 3600; // 1 hour cache
 - **First Load**: The word list is cached on first request (~2-3 seconds)
 - **Subsequent Loads**: Cached data loads instantly (<100ms)
 - **Search**: Debounced search with 300ms delay for smooth typing
-- **Rendering**: Lazy loading with 100 words per batch for large result sets
+- **Memory Limit**: Set to 256M for optimal performance
 
 ## Browser Compatibility
 
@@ -362,12 +282,8 @@ This project is open source and available for educational purposes.
 
 ## Word Database
 
-The word list (`indolist_1.0.0.txt`) contains 112,652 Indonesian words. 
+The word list (`indolist_1.0.0.txt`) contains 112,652 Indonesian words.
 Source: KBBI (Kamus Besar Bahasa Indonesia) derived word list.
-
-## Support
-
-For issues or feature requests, please create an issue in the project repository.
 
 ---
 

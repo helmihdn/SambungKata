@@ -2,15 +2,10 @@
 /**
  * Sambung Kata - Backend API
  * Optimized word search with session-based exclusion list
- * 
- * Features:
- * - Efficient string matching for prefix/suffix searches
- * - Session-based exclusion list for used words
- * - File caching for optimized performance
- * - Memory-efficient word loading
+ * No authentication required - open access
  */
 
-// Configuration (define before test includes)
+// Configuration
 if (!defined('WORD_FILE')) {
     define('WORD_FILE', __DIR__ . DIRECTORY_SEPARATOR . 'indolist_1.0.0.txt');
 }
@@ -33,20 +28,16 @@ if (!defined('MEMORY_LIMIT')) {
     define('MEMORY_LIMIT', '256M');
 }
 
-// Enable error reporting for debugging (disable in production)
+// Error handling
 error_reporting(E_ALL);
 ini_set('display_errors', 0);
 ini_set('log_errors', 1);
-
-// Set memory limit
 ini_set('memory_limit', MEMORY_LIMIT);
 
-// Start session for exclusion list management (only if not in test mode with output)
-if (!defined('TEST_MODE') && session_status() === PHP_SESSION_NONE) {
-    session_start();
-}
+// Start session for exclusion list
+session_start();
 
-// Initialize session exclusion list if not exists
+// Initialize session exclusion list
 if (!isset($_SESSION['excluded_words'])) {
     $_SESSION['excluded_words'] = [];
 }
@@ -57,364 +48,10 @@ if (!is_dir(CACHE_DIR)) {
 }
 
 /**
- * Word Database Manager
- * Handles loading, caching, and searching of words
- */
-class WordDatabase {
-    private $wordFile;
-    private $cacheFile;
-    private $cacheDuration;
-    private $words = null;
-    private $prefixIndex = [];
-    private $suffixIndex = [];
-    private $indexBuilt = false;
-    
-    public function __construct($wordFile, $cacheFile, $cacheDuration) {
-        $this->wordFile = $wordFile;
-        $this->cacheFile = $cacheFile;
-        $this->cacheDuration = $cacheDuration;
-    }
-    
-    /**
-     * Load words with caching support
-     * Uses memory-efficient line-by-line reading
-     */
-    public function loadWords() {
-        // Return cached words if already loaded
-        if ($this->words !== null) {
-            return $this->words;
-        }
-        
-        // Try to load from file cache
-        $cachedData = $this->loadFromCache();
-        if ($cachedData !== false) {
-            $this->words = $cachedData['words'];
-            return $this->words;
-        }
-        
-        // Load from file with optimized reading
-        $this->words = $this->loadFromFileOptimized();
-        
-        // Save to cache
-        $this->saveToCache($this->words);
-        
-        return $this->words;
-    }
-    
-    /**
-     * Load words from cache file
-     */
-    private function loadFromCache() {
-        if (!file_exists($this->cacheFile)) {
-            return false;
-        }
-        
-        $cacheAge = time() - filemtime($this->cacheFile);
-        if ($cacheAge > $this->cacheDuration) {
-            return false;
-        }
-        
-        $content = file_get_contents($this->cacheFile);
-        if ($content === false) {
-            return false;
-        }
-        
-        $data = json_decode($content, true);
-        if (!isset($data['words']) || !is_array($data['words'])) {
-            return false;
-        }
-        
-        return $data;
-    }
-    
-    /**
-     * Optimized file loading using file() with FILE_IGNORE_NEW_LINES
-     * More memory efficient than reading entire file at once
-     */
-    private function loadFromFileOptimized() {
-        if (!file_exists($this->wordFile)) {
-            throw new Exception("Word file not found: {$this->wordFile}");
-        }
-        
-        // Use file() for memory-efficient line-by-line reading
-        $lines = file($this->wordFile, FILE_IGNORE_NEW_LINES | FILE_SKIP_EMPTY_LINES);
-        
-        if ($lines === false) {
-            throw new Exception("Failed to read word file");
-        }
-        
-        // Clean and deduplicate words
-        $words = [];
-        $seen = [];
-        
-        foreach ($lines as $line) {
-            $word = trim($line);
-            if ($word === '' || isset($seen[$word])) {
-                continue;
-            }
-            $seen[$word] = true;
-            $words[] = $word;
-        }
-        
-        // Sort for consistent results and binary search support
-        sort($words, SORT_STRING | SORT_FLAG_CASE);
-        
-        return $words;
-    }
-    
-    /**
-     * Save words to cache file
-     */
-    private function saveToCache($words) {
-        $data = [
-            'words' => $words,
-            'count' => count($words),
-            'timestamp' => time(),
-            'version' => '1.0'
-        ];
-        
-        $json = json_encode($data, JSON_UNESCAPED_UNICODE);
-        file_put_contents($this->cacheFile, $json, LOCK_EX);
-    }
-    
-    /**
-     * Build prefix and suffix index for faster searching
-     */
-    private function buildIndex($words) {
-        if ($this->indexBuilt) {
-            return;
-        }
-        
-        $this->prefixIndex = [];
-        $this->suffixIndex = [];
-        
-        foreach ($words as $word) {
-            $lower = strtolower($word);
-            
-            // Index first 5 characters for prefix
-            for ($i = 1; $i <= min(5, strlen($lower)); $i++) {
-                $prefix = substr($lower, 0, $i);
-                if (!isset($this->prefixIndex[$prefix])) {
-                    $this->prefixIndex[$prefix] = [];
-                }
-                $this->prefixIndex[$prefix][] = $word;
-            }
-            
-            // Index last 5 characters for suffix
-            for ($i = 1; $i <= min(5, strlen($lower)); $i++) {
-                $suffix = substr($lower, -$i);
-                if (!isset($this->suffixIndex[$suffix])) {
-                    $this->suffixIndex[$suffix] = [];
-                }
-                $this->suffixIndex[$suffix][] = $word;
-            }
-        }
-        
-        $this->indexBuilt = true;
-    }
-    
-    /**
-     * Search words by prefix and suffix with exclusion support
-     * Uses efficient string matching
-     */
-    public function search($prefix = '', $suffix = '', $excludeList = [], $limit = MAX_SEARCH_RESULTS) {
-        $words = $this->loadWords();
-        $prefix = trim(strtolower($prefix));
-        $suffix = trim(strtolower($suffix));
-        $excludeSet = array_flip($excludeList); // O(1) lookup
-        
-        // If no filters, return all words (excluding excluded)
-        if ($prefix === '' && $suffix === '') {
-            $results = [];
-            foreach ($words as $word) {
-                if (!isset($excludeSet[$word])) {
-                    $results[] = $word;
-                    if (count($results) >= $limit) break;
-                }
-            }
-            return $results;
-        }
-        
-        // Use index for faster search if available
-        if ($this->indexBuilt && $prefix !== '' && strlen($prefix) <= 5) {
-            $candidateWords = $this->prefixIndex[$prefix] ?? $words;
-        } else {
-            $candidateWords = $words;
-        }
-        
-        $results = [];
-        $prefixLen = strlen($prefix);
-        $suffixLen = strlen($suffix);
-        
-        foreach ($candidateWords as $word) {
-            // Skip excluded words
-            if (isset($excludeSet[$word])) {
-                continue;
-            }
-            
-            $lowerWord = strtolower($word);
-            
-            // Check prefix match
-            if ($prefix !== '' && substr($lowerWord, 0, $prefixLen) !== $prefix) {
-                continue;
-            }
-            
-            // Check suffix match
-            if ($suffix !== '' && substr($lowerWord, -$suffixLen) !== $suffix) {
-                continue;
-            }
-            
-            $results[] = $word;
-            
-            if (count($results) >= $limit) {
-                break;
-            }
-        }
-        
-        return $results;
-    }
-    
-    /**
-     * Get word count
-     */
-    public function getCount() {
-        $words = $this->loadWords();
-        return count($words);
-    }
-    
-    /**
-     * Get random words
-     */
-    public function getRandom($count = 10, $excludeList = []) {
-        $words = $this->loadWords();
-        $excludeSet = array_flip($excludeList);
-        
-        // Filter out excluded words
-        $availableWords = array_filter($words, function($word) use ($excludeSet) {
-            return !isset($excludeSet[$word]);
-        });
-        
-        if (empty($availableWords)) {
-            return [];
-        }
-        
-        $count = min($count, count($availableWords));
-        $keys = array_rand($availableWords, $count);
-        
-        if (!is_array($keys)) {
-            return [$availableWords[$keys]];
-        }
-        
-        $result = [];
-        foreach ($keys as $key) {
-            $result[] = $availableWords[$key];
-        }
-        
-        return $result;
-    }
-    
-    /**
-     * Clear cache
-     */
-    public function clearCache() {
-        if (file_exists($this->cacheFile)) {
-            unlink($this->cacheFile);
-        }
-        $this->words = null;
-        $this->indexBuilt = false;
-    }
-}
-
-/**
- * Session Manager for Exclusion List
- */
-class ExclusionManager {
-    private $sessionKey = 'excluded_words';
-    
-    public function __construct() {
-        if (!defined('TEST_MODE') && session_status() === PHP_SESSION_NONE) {
-            session_start();
-        }
-        
-        if (!isset($_SESSION[$this->sessionKey])) {
-            $_SESSION[$this->sessionKey] = [];
-        }
-    }
-    
-    /**
-     * Get all excluded words
-     */
-    public function getExcluded() {
-        return $_SESSION[$this->sessionKey] ?? [];
-    }
-    
-    /**
-     * Add word to exclusion list
-     */
-    public function add($word) {
-        $word = trim($word);
-        if ($word !== '' && !in_array($word, $_SESSION[$this->sessionKey])) {
-            $_SESSION[$this->sessionKey][] = $word;
-            return true;
-        }
-        return false;
-    }
-    
-    /**
-     * Add multiple words to exclusion list
-     */
-    public function addMultiple($words) {
-        $added = 0;
-        foreach ($words as $word) {
-            if ($this->add($word)) {
-                $added++;
-            }
-        }
-        return $added;
-    }
-    
-    /**
-     * Remove word from exclusion list
-     */
-    public function remove($word) {
-        $key = array_search($word, $_SESSION[$this->sessionKey]);
-        if ($key !== false) {
-            unset($_SESSION[$this->sessionKey][$key]);
-            $_SESSION[$this->sessionKey] = array_values($_SESSION[$this->sessionKey]);
-            return true;
-        }
-        return false;
-    }
-    
-    /**
-     * Check if word is excluded
-     */
-    public function isExcluded($word) {
-        return in_array($word, $_SESSION[$this->sessionKey]);
-    }
-    
-    /**
-     * Clear all excluded words
-     */
-    public function clear() {
-        $_SESSION[$this->sessionKey] = [];
-        return true;
-    }
-    
-    /**
-     * Get count of excluded words
-     */
-    public function getCount() {
-        return count($_SESSION[$this->sessionKey]);
-    }
-}
-
-/**
  * API Response Helper
  */
 function jsonResponse($data, $statusCode = 200) {
-    // Only send headers if not in test mode and headers not sent
-    if (!defined('TEST_MODE') && !headers_sent()) {
+    if (!headers_sent()) {
         http_response_code($statusCode);
         header('Content-Type: application/json');
         header('Access-Control-Allow-Origin: *');
@@ -422,10 +59,7 @@ function jsonResponse($data, $statusCode = 200) {
         header('Access-Control-Allow-Headers: Content-Type');
     }
     echo json_encode($data, JSON_UNESCAPED_UNICODE);
-    // Only exit in non-test mode
-    if (!defined('TEST_MODE')) {
-        exit;
-    }
+    exit;
 }
 
 /**
@@ -438,12 +72,199 @@ function sanitizeInput($input, $maxLength = 50) {
     return substr(trim($input), 0, $maxLength);
 }
 
-// Initialize components
-$db = new WordDatabase(WORD_FILE, CACHE_FILE, CACHE_DURATION);
-$exclusionManager = new ExclusionManager();
+/**
+ * Load words from file with caching
+ */
+function loadWords() {
+    static $words = null;
+    
+    if ($words !== null) {
+        return $words;
+    }
 
-// Handle CORS preflight (only in non-test mode)
-if (!defined('TEST_MODE') && isset($_SERVER['REQUEST_METHOD']) && $_SERVER['REQUEST_METHOD'] === 'OPTIONS') {
+    // Try cache first
+    if (file_exists(CACHE_FILE) && (time() - filemtime(CACHE_FILE)) < CACHE_DURATION) {
+        $content = file_get_contents(CACHE_FILE);
+        $data = json_decode($content, true);
+        if (isset($data['words']) && is_array($data['words'])) {
+            $words = $data['words'];
+            return $words;
+        }
+    }
+
+    // Load from file
+    if (!file_exists(WORD_FILE)) {
+        throw new Exception("Word file not found: " . WORD_FILE);
+    }
+
+    $lines = file(WORD_FILE, FILE_IGNORE_NEW_LINES | FILE_SKIP_EMPTY_LINES);
+    if ($lines === false) {
+        throw new Exception("Failed to read word file");
+    }
+
+    $words = [];
+    $seen = [];
+    foreach ($lines as $line) {
+        $word = trim($line);
+        if ($word === '' || isset($seen[$word])) {
+            continue;
+        }
+        $seen[$word] = true;
+        $words[] = $word;
+    }
+
+    sort($words, SORT_STRING | SORT_FLAG_CASE);
+
+    // Save cache
+    $cacheData = [
+        'words' => $words,
+        'count' => count($words),
+        'timestamp' => time()
+    ];
+    file_put_contents(CACHE_FILE, json_encode($cacheData, JSON_UNESCAPED_UNICODE), LOCK_EX);
+
+    return $words;
+}
+
+/**
+ * Load custom words
+ */
+function loadCustomWords() {
+    static $customWords = null;
+    
+    if ($customWords !== null) {
+        return $customWords;
+    }
+
+    if (!file_exists(CUSTOM_WORDS_FILE)) {
+        $customWords = [];
+        return $customWords;
+    }
+
+    $content = file_get_contents(CUSTOM_WORDS_FILE);
+    $data = json_decode($content, true);
+    $customWords = is_array($data) ? $data : [];
+    return $customWords;
+}
+
+/**
+ * Save custom words
+ */
+function saveCustomWords($words) {
+    $json = json_encode($words, JSON_UNESCAPED_UNICODE | JSON_PRETTY_PRINT);
+    return file_put_contents(CUSTOM_WORDS_FILE, $json, LOCK_EX) !== false;
+}
+
+/**
+ * Get all words including custom words
+ */
+function getAllWords() {
+    static $allWords = null;
+    
+    if ($allWords !== null) {
+        return $allWords;
+    }
+
+    $baseWords = loadWords();
+    $customWords = loadCustomWords();
+    $customWordList = array_column($customWords, 'word');
+    
+    $allWords = array_merge($baseWords, $customWordList);
+    sort($allWords, SORT_STRING | SORT_FLAG_CASE);
+
+    return $allWords;
+}
+
+/**
+ * Search words by prefix and/or suffix
+ */
+function searchWords($prefix = '', $suffix = '', $excludeList = [], $limit = MAX_SEARCH_RESULTS) {
+    $words = getAllWords();
+    $prefix = trim(strtolower($prefix));
+    $suffix = trim(strtolower($suffix));
+    $excludeSet = array_flip($excludeList);
+
+    if ($prefix === '' && $suffix === '') {
+        $results = [];
+        foreach ($words as $word) {
+            if (!isset($excludeSet[$word])) {
+                $results[] = $word;
+                if (count($results) >= $limit) break;
+            }
+        }
+        return $results;
+    }
+
+    $results = [];
+    $prefixLen = strlen($prefix);
+    $suffixLen = strlen($suffix);
+
+    foreach ($words as $word) {
+        if (isset($excludeSet[$word])) {
+            continue;
+        }
+
+        $lowerWord = strtolower($word);
+
+        if ($prefix !== '' && substr($lowerWord, 0, $prefixLen) !== $prefix) {
+            continue;
+        }
+
+        if ($suffix !== '' && substr($lowerWord, -$suffixLen) !== $suffix) {
+            continue;
+        }
+
+        $results[] = $word;
+
+        if (count($results) >= $limit) {
+            break;
+        }
+    }
+
+    return $results;
+}
+
+/**
+ * Get random words
+ */
+function getRandomWords($count = 10, $excludeList = []) {
+    $words = getAllWords();
+    $excludeSet = array_flip($excludeList);
+
+    $availableWords = array_filter($words, function($word) use ($excludeSet) {
+        return !isset($excludeSet[$word]);
+    });
+
+    if (empty($availableWords)) {
+        return [];
+    }
+
+    $count = min($count, count($availableWords));
+    $keys = array_rand($availableWords, $count);
+
+    if (!is_array($keys)) {
+        return [$availableWords[$keys]];
+    }
+
+    $result = [];
+    foreach ($keys as $key) {
+        $result[] = $availableWords[$key];
+    }
+
+    return $result;
+}
+
+/**
+ * Clear cache
+ */
+function clearCache() {
+    if (file_exists(CACHE_FILE)) {
+        unlink(CACHE_FILE);
+    }
+}
+
+// Handle CORS preflight
+if (isset($_SERVER['REQUEST_METHOD']) && $_SERVER['REQUEST_METHOD'] === 'OPTIONS') {
     jsonResponse(['status' => 'ok']);
 }
 
@@ -455,218 +276,204 @@ try {
     switch ($action) {
         /**
          * GET /api.php?action=list
-         * Returns all words (excluding excluded words)
          */
         case 'list':
             $prefix = sanitizeInput($_GET['prefix'] ?? '');
             $suffix = sanitizeInput($_GET['suffix'] ?? '');
             $limit = min((int)($_GET['limit'] ?? MAX_SEARCH_RESULTS), MAX_SEARCH_RESULTS);
-            $excludeList = $exclusionManager->getExcluded();
-            
-            $words = $db->search($prefix, $suffix, $excludeList, $limit);
-            
+            $excludeList = $_SESSION['excluded_words'] ?? [];
+
+            $words = searchWords($prefix, $suffix, $excludeList, $limit);
+
             jsonResponse([
                 'success' => true,
                 'words' => $words,
                 'count' => count($words),
-                'total' => $db->getCount(),
-                'excluded_count' => $exclusionManager->getCount(),
-                'filters' => [
-                    'prefix' => $prefix,
-                    'suffix' => $suffix
-                ]
+                'total' => count(getAllWords()),
+                'excluded_count' => count($excludeList),
+                'filters' => ['prefix' => $prefix, 'suffix' => $suffix]
             ]);
             break;
-            
+
         /**
          * GET /api.php?action=search
-         * Search words by prefix and/or suffix
          */
         case 'search':
             $prefix = sanitizeInput($_GET['prefix'] ?? '');
             $suffix = sanitizeInput($_GET['suffix'] ?? '');
             $limit = min((int)($_GET['limit'] ?? MAX_SEARCH_RESULTS), MAX_SEARCH_RESULTS);
-            $excludeList = $exclusionManager->getExcluded();
-            
-            $words = $db->search($prefix, $suffix, $excludeList, $limit);
-            
+            $excludeList = $_SESSION['excluded_words'] ?? [];
+
+            $words = searchWords($prefix, $suffix, $excludeList, $limit);
+
             jsonResponse([
                 'success' => true,
                 'words' => $words,
                 'count' => count($words),
-                'total' => $db->getCount(),
-                'excluded_count' => $exclusionManager->getCount(),
-                'filters' => [
-                    'prefix' => $prefix,
-                    'suffix' => $suffix
-                ]
+                'total' => count(getAllWords()),
+                'excluded_count' => count($excludeList),
+                'filters' => ['prefix' => $prefix, 'suffix' => $suffix]
             ]);
             break;
-            
+
         /**
          * GET /api.php?action=stats
-         * Get database and session statistics
          */
         case 'stats':
-            $words = $db->loadWords();
+            $words = loadWords();
             $totalWords = count($words);
-            
-            // Calculate statistics
+            $customWords = loadCustomWords();
+
             $lengthDist = [];
             $letterDist = [];
-            
+
             foreach ($words as $word) {
-                // Length distribution
                 $len = strlen($word);
                 $lengthDist[$len] = ($lengthDist[$len] ?? 0) + 1;
-                
-                // First letter distribution
                 $firstChar = strtolower($word[0]);
                 if (ctype_alpha($firstChar)) {
                     $letterDist[$firstChar] = ($letterDist[$firstChar] ?? 0) + 1;
                 }
             }
-            
+
             ksort($lengthDist);
             arsort($letterDist);
-            
+
             jsonResponse([
                 'success' => true,
                 'total_words' => $totalWords,
-                'excluded_words' => $exclusionManager->getCount(),
-                'available_words' => $totalWords - $exclusionManager->getCount(),
+                'custom_words' => count($customWords),
+                'excluded_words' => count($_SESSION['excluded_words'] ?? []),
                 'length_distribution' => array_slice($lengthDist, 0, 20, true),
-                'letter_distribution' => array_slice($letterDist, 10, true),
-                'cache_file' => file_exists(CACHE_FILE) ? 'exists' : 'not exists',
-                'cache_age' => file_exists(CACHE_FILE) ? time() - filemtime(CACHE_FILE) : null
+                'letter_distribution' => array_slice($letterDist, 10, true)
             ]);
             break;
-            
+
         /**
          * GET /api.php?action=random
-         * Get random words
          */
         case 'random':
             $count = min((int)($_GET['count'] ?? 10), 100);
-            $excludeList = $exclusionManager->getExcluded();
-            
-            $words = $db->getRandom($count, $excludeList);
-            
+            $excludeList = $_SESSION['excluded_words'] ?? [];
+
+            $words = getRandomWords($count, $excludeList);
+
             jsonResponse([
                 'success' => true,
                 'words' => $words,
                 'count' => count($words)
             ]);
             break;
-            
+
         /**
          * POST /api.php?action=exclude
-         * Add word(s) to exclusion list
          */
         case 'exclude':
             if ($method !== 'POST') {
                 jsonResponse(['success' => false, 'error' => 'Method not allowed'], 405);
             }
-            
+
             $input = json_decode(file_get_contents('php://input'), true);
             $word = sanitizeInput($input['word'] ?? '');
             $words = $input['words'] ?? null;
-            
+
             if ($words !== null && is_array($words)) {
-                // Add multiple words
                 $words = array_map('sanitizeInput', $words);
-                $added = $exclusionManager->addMultiple($words);
-                
+                $added = 0;
+                foreach ($words as $w) {
+                    if ($w !== '' && !in_array($w, $_SESSION['excluded_words'])) {
+                        $_SESSION['excluded_words'][] = $w;
+                        $added++;
+                    }
+                }
                 jsonResponse([
                     'success' => true,
                     'added' => $added,
-                    'total_excluded' => $exclusionManager->getCount()
+                    'total_excluded' => count($_SESSION['excluded_words'])
                 ]);
             } elseif ($word !== '') {
-                // Add single word
-                $added = $exclusionManager->add($word);
-                
+                if (!in_array($word, $_SESSION['excluded_words'])) {
+                    $_SESSION['excluded_words'][] = $word;
+                }
                 jsonResponse([
-                    'success' => $added,
+                    'success' => true,
                     'word' => $word,
-                    'total_excluded' => $exclusionManager->getCount()
+                    'total_excluded' => count($_SESSION['excluded_words'])
                 ]);
             } else {
                 jsonResponse(['success' => false, 'error' => 'No word provided'], 400);
             }
             break;
-            
+
         /**
          * POST /api.php?action=unexclude
-         * Remove word from exclusion list
          */
         case 'unexclude':
             if ($method !== 'POST') {
                 jsonResponse(['success' => false, 'error' => 'Method not allowed'], 405);
             }
-            
+
             $input = json_decode(file_get_contents('php://input'), true);
             $word = sanitizeInput($input['word'] ?? '');
-            
+
             if ($word !== '') {
-                $removed = $exclusionManager->remove($word);
-                
+                $key = array_search($word, $_SESSION['excluded_words']);
+                if ($key !== false) {
+                    unset($_SESSION['excluded_words'][$key]);
+                    $_SESSION['excluded_words'] = array_values($_SESSION['excluded_words']);
+                }
                 jsonResponse([
-                    'success' => $removed,
+                    'success' => true,
                     'word' => $word,
-                    'total_excluded' => $exclusionManager->getCount()
+                    'total_excluded' => count($_SESSION['excluded_words'])
                 ]);
             } else {
                 jsonResponse(['success' => false, 'error' => 'No word provided'], 400);
             }
             break;
-            
+
         /**
          * POST /api.php?action=reset
-         * Clear all excluded words
          */
         case 'reset':
             if ($method !== 'POST') {
                 jsonResponse(['success' => false, 'error' => 'Method not allowed'], 405);
             }
-            
-            $exclusionManager->clear();
-            
+
+            $_SESSION['excluded_words'] = [];
+
             jsonResponse([
                 'success' => true,
                 'message' => 'Exclusion list cleared',
                 'total_excluded' => 0
             ]);
             break;
-            
+
         /**
          * GET /api.php?action=excluded
-         * Get all excluded words
          */
         case 'excluded':
             jsonResponse([
                 'success' => true,
-                'words' => $exclusionManager->getExcluded(),
-                'count' => $exclusionManager->getCount()
+                'words' => $_SESSION['excluded_words'] ?? [],
+                'count' => count($_SESSION['excluded_words'] ?? [])
             ]);
             break;
 
         /**
          * GET /api.php?action=custom_words
-         * Get all custom words
          */
         case 'custom_words':
-            $customWords = $db->loadCustomWords();
+            $customWords = loadCustomWords();
             jsonResponse([
                 'success' => true,
-                'words' => $customWords,
+                'words' => array_column($customWords, 'word'),
                 'count' => count($customWords)
             ]);
             break;
 
         /**
          * POST /api.php?action=add_word
-         * Add a new custom word
          */
         case 'add_word':
             if ($method !== 'POST') {
@@ -681,28 +488,46 @@ try {
                 jsonResponse(['success' => false, 'error' => 'Word cannot be empty'], 400);
             }
 
-            // Validate word format (letters, numbers, hyphens, spaces only)
             if (!preg_match('/^[a-zA-Z0-9\s\-]+$/', $word)) {
-                jsonResponse(['success' => false, 'error' => 'Invalid word format. Only letters, numbers, hyphens, and spaces allowed.'], 400);
+                jsonResponse(['success' => false, 'error' => 'Invalid word format'], 400);
             }
 
-            $result = $db->addWord($word, $metadata);
+            $customWords = loadCustomWords();
 
-            if ($result['success']) {
-                jsonResponse([
-                    'success' => true,
-                    'message' => 'Word added successfully',
-                    'word' => $result['word'],
-                    'total_custom' => $result['total']
-                ]);
-            } else {
-                jsonResponse($result, 400);
+            foreach ($customWords as $existing) {
+                if (strtolower($existing['word']) === strtolower($word)) {
+                    jsonResponse(['success' => false, 'error' => 'Word already exists'], 400);
+                }
             }
+
+            $baseWords = loadWords();
+            foreach ($baseWords as $existing) {
+                if (strtolower($existing) === strtolower($word)) {
+                    jsonResponse(['success' => false, 'error' => 'Word exists in base database'], 400);
+                }
+            }
+
+            $newWord = [
+                'word' => $word,
+                'created_at' => date('Y-m-d H:i:s'),
+                'updated_at' => date('Y-m-d H:i:s'),
+                'metadata' => $metadata
+            ];
+
+            $customWords[] = $newWord;
+            saveCustomWords($customWords);
+            clearCache();
+
+            jsonResponse([
+                'success' => true,
+                'message' => 'Word added successfully',
+                'word' => $word,
+                'total_custom' => count($customWords)
+            ]);
             break;
 
         /**
          * POST /api.php?action=update_word
-         * Update an existing custom word
          */
         case 'update_word':
             if ($method !== 'POST') {
@@ -718,28 +543,49 @@ try {
                 jsonResponse(['success' => false, 'error' => 'Word cannot be empty'], 400);
             }
 
-            // Validate word format
             if (!preg_match('/^[a-zA-Z0-9\s\-]+$/', $newWord)) {
-                jsonResponse(['success' => false, 'error' => 'Invalid word format. Only letters, numbers, hyphens, and spaces allowed.'], 400);
+                jsonResponse(['success' => false, 'error' => 'Invalid word format'], 400);
             }
 
-            $result = $db->updateWord($originalWord, $newWord, $metadata);
+            $customWords = loadCustomWords();
+            $found = false;
 
-            if ($result['success']) {
-                jsonResponse([
-                    'success' => true,
-                    'message' => 'Word updated successfully',
-                    'word' => $result['word'],
-                    'total_custom' => $result['total']
-                ]);
-            } else {
-                jsonResponse($result, 400);
+            foreach ($customWords as &$existing) {
+                if (strtolower($existing['word']) === strtolower($originalWord)) {
+                    foreach ($customWords as $check) {
+                        if (strtolower($check['word']) === strtolower($newWord) &&
+                            strtolower($check['word']) !== strtolower($originalWord)) {
+                            jsonResponse(['success' => false, 'error' => 'New word already exists'], 400);
+                        }
+                    }
+
+                    $existing['word'] = $newWord;
+                    $existing['updated_at'] = date('Y-m-d H:i:s');
+                    if (!empty($metadata)) {
+                        $existing['metadata'] = array_merge($existing['metadata'] ?? [], $metadata);
+                    }
+                    $found = true;
+                    break;
+                }
             }
+
+            if (!$found) {
+                jsonResponse(['success' => false, 'error' => 'Word not found'], 404);
+            }
+
+            saveCustomWords($customWords);
+            clearCache();
+
+            jsonResponse([
+                'success' => true,
+                'message' => 'Word updated successfully',
+                'word' => $newWord,
+                'total_custom' => count($customWords)
+            ]);
             break;
 
         /**
          * POST /api.php?action=delete_word
-         * Delete a custom word
          */
         case 'delete_word':
             if ($method !== 'POST') {
@@ -753,23 +599,31 @@ try {
                 jsonResponse(['success' => false, 'error' => 'Word cannot be empty'], 400);
             }
 
-            $result = $db->deleteWord($word);
+            $customWords = loadCustomWords();
+            $originalCount = count($customWords);
 
-            if ($result['success']) {
-                jsonResponse([
-                    'success' => true,
-                    'message' => 'Word deleted successfully',
-                    'deleted' => $result['deleted'],
-                    'total_custom' => $result['total']
-                ]);
-            } else {
-                jsonResponse($result, 404);
+            $customWords = array_filter($customWords, function($w) use ($word) {
+                return strtolower($w['word']) !== strtolower($word);
+            });
+            $customWords = array_values($customWords);
+
+            if (count($customWords) === $originalCount) {
+                jsonResponse(['success' => false, 'error' => 'Word not found'], 404);
             }
+
+            saveCustomWords($customWords);
+            clearCache();
+
+            jsonResponse([
+                'success' => true,
+                'message' => 'Word deleted successfully',
+                'deleted' => $word,
+                'total_custom' => count($customWords)
+            ]);
             break;
 
         /**
          * POST /api.php?action=bulk_delete
-         * Delete multiple custom words (bulk delete)
          */
         case 'bulk_delete':
             if ($method !== 'POST') {
@@ -783,64 +637,72 @@ try {
                 jsonResponse(['success' => false, 'error' => 'No words provided'], 400);
             }
 
-            // Sanitize all words
             $sanitizedWords = array_map(function($w) {
                 return sanitizeInput($w, 100);
             }, $words);
 
-            $result = $db->deleteWords($sanitizedWords);
+            $customWords = loadCustomWords();
+            $deletedWords = [];
+            $wordsToDelete = array_map('strtolower', array_map('trim', $sanitizedWords));
 
-            if ($result['success']) {
-                jsonResponse([
-                    'success' => true,
-                    'message' => 'Words deleted successfully',
-                    'deleted' => $result['deleted'],
-                    'deleted_count' => $result['deleted_count'],
-                    'total_custom' => $result['total']
-                ]);
-            } else {
-                jsonResponse($result, 404);
+            $customWords = array_filter($customWords, function($w) use ($wordsToDelete, &$deletedWords) {
+                $lowerWord = strtolower($w['word']);
+                if (in_array($lowerWord, $wordsToDelete)) {
+                    $deletedWords[] = $w['word'];
+                    return false;
+                }
+                return true;
+            });
+            $customWords = array_values($customWords);
+
+            if (count($deletedWords) === 0) {
+                jsonResponse(['success' => false, 'error' => 'No matching words found'], 404);
             }
+
+            saveCustomWords($customWords);
+            clearCache();
+
+            jsonResponse([
+                'success' => true,
+                'message' => 'Words deleted successfully',
+                'deleted' => $deletedWords,
+                'deleted_count' => count($deletedWords),
+                'total_custom' => count($customWords)
+            ]);
             break;
 
         /**
          * POST /api.php?action=clear_cache
-         * Clear word cache
          */
         case 'clear_cache':
             if ($method !== 'POST') {
                 jsonResponse(['success' => false, 'error' => 'Method not allowed'], 405);
             }
-            
-            $db->clearCache();
-            
+
+            clearCache();
+
             jsonResponse([
                 'success' => true,
                 'message' => 'Cache cleared successfully'
             ]);
             break;
-            
+
         /**
          * GET /api.php?action=health
-         * Health check endpoint
          */
         case 'health':
-            $wordFileExists = file_exists(WORD_FILE);
-            $cacheDirWritable = is_writable(CACHE_DIR);
-            
             jsonResponse([
                 'success' => true,
                 'status' => 'healthy',
                 'timestamp' => time(),
                 'checks' => [
-                    'word_file' => $wordFileExists ? 'ok' : 'missing',
-                    'cache_dir_writable' => $cacheDirWritable ? 'ok' : 'not writable',
-                    'session_active' => session_status() === PHP_SESSION_ACTIVE ? 'ok' : 'inactive',
+                    'word_file' => file_exists(WORD_FILE) ? 'ok' : 'missing',
+                    'cache_dir_writable' => is_writable(CACHE_DIR) ? 'ok' : 'not writable',
                     'memory_limit' => ini_get('memory_limit')
                 ]
             ]);
             break;
-            
+
         default:
             jsonResponse([
                 'success' => false,
@@ -854,7 +716,7 @@ try {
                 ]
             ], 400);
     }
-    
+
 } catch (Exception $e) {
     jsonResponse([
         'success' => false,
