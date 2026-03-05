@@ -43,8 +43,10 @@ Then open your browser and visit: `http://localhost:8000`
 ### Option 3: Production Server
 
 1. Upload all files to your web server
-2. Ensure the web server has write permissions for the `cache/` directory
-3. Access via your domain
+2. Ensure the web server has write permissions for the `cache/` and `database/` directories
+3. Configure database connection in `database/config.php`
+4. Import the SQL schema to your MySQL database
+5. Access via your domain
 
 ## File Structure
 
@@ -54,10 +56,14 @@ sambungkata/
 ├── app.php             # Alternative game interface
 ├── api.php             # Backend API for word searches
 ├── api_classes.php     # Core classes for word management
-├── indolist_1.0.0.txt  # Word database (112,652 words)
+├── indolist_1.0.0.txt  # Word database (112,609 words)
 ├── prd.md              # Product requirements document
 ├── README.md           # This file
 ├── test_backend.php    # Test suite
+└── database/           # Database files
+    ├── config.php                    # Database connection config
+    ├── indolist_schema_revised.sql   # SQL schema to import
+    └── DATABASE_GUIDE.md             # Database setup guide
 └── cache/              # Auto-generated cache directory
     ├── words_index.json
     └── custom_words.json

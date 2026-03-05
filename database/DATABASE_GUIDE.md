@@ -1,318 +1,252 @@
-# Railway.app MySQL Database Guide
+# InfinityFree Database Setup Guide
 
-## 📋 Schema Analysis
+## 📋 Database Credentials (InfinityFree)
 
-### Data Structure
-The `indolist_1.0.0.txt` file contains **112,630 Indonesian words** in a simple newline-delimited format:
-- One word/phrase per line
-- Supports special characters (ā, ī, ū, etc.)
-- Includes compound words and phrases with spaces/hyphens
-
-### Table Design: `indolist_words`
-
-| Column | Type | Description |
-|--------|------|-------------|
-| `id` | INT UNSIGNED AUTO_INCREMENT | Primary key, unique identifier |
-| `word` | VARCHAR(255) NOT NULL | The Indonesian word/phrase |
-| `word_length` | INT UNSIGNED (GENERATED) | Computed character length (stored) |
-| `first_letter` | CHAR(1) (GENERATED) | First letter for quick filtering (stored) |
-| `created_at` | TIMESTAMP | Record creation timestamp |
-
-### Indexes for Optimized Performance
-
-| Index | Type | Purpose |
-|-------|------|---------|
-| `unique_word` | UNIQUE | Prevents duplicate words |
-| `idx_word` | BTREE | General word lookups |
-| `idx_word_length` | BTREE | Filter by word length |
-| `idx_first_letter` | BTREE | Quick first-letter filtering |
-| `idx_word_prefix_3` | Prefix (3 chars) | Fast prefix searches |
-| `idx_word_prefix_5` | Prefix (5 chars) | Fast prefix searches |
-
-### Configuration
-- **Engine**: InnoDB (transaction support, foreign keys)
-- **Charset**: utf8mb4 (full Unicode support)
-- **Collation**: utf8mb4_unicode_ci (case-insensitive, accent-aware)
+| Setting | Value |
+|---------|-------|
+| **Host Name** | `sql305.infinityfree.com` |
+| **Database Name** | `if0_41268719_indolist_words` |
+| **Username** | `if0_41268719` |
+| **Password** | Your vPanel Password |
+| **Table Name** | `indolist_words` |
 
 ---
 
-## 📁 Generated Files
+## 🚀 Setup Instructions
 
-```
-database/
-├── indolist_schema.sql    (2.3 MB) - Complete schema + all 112,630 INSERT statements
-├── db_connect.php         - PHP PDO connection example
-└── DATABASE_GUIDE.md      - This file
-```
+### Step 1: Access vPanel
 
----
+1. Log in to your InfinityFree account at `https://app.infinityfree.com`
+2. Select your domain
+3. Click on **vPanel** or **Control Panel**
 
-## 🚀 Import Guide for Railway.app
+### Step 2: Create MySQL Database
 
-### Option 1: Railway CLI (Recommended)
+1. In vPanel, find **MySQL Databases** section
+2. Click **Create Database** or **New Database**
+3. Enter database name: `indolist_words`
+   - InfinityFree will prefix it automatically: `if0_41268719_indolist_words`
+4. Note your database credentials:
+   - **MySQL Hostname**: `sql305.infinityfree.com` (or shown in vPanel)
+   - **MySQL Username**: `if0_41268719` (same as account username)
+   - **MySQL Password**: Same as your vPanel password
+
+### Step 3: Import SQL Schema
+
+**Option A: Via phpMyAdmin (Recommended)**
+
+1. In vPanel, click **phpMyAdmin** under MySQL Databases
+2. Select your database (`if0_41268719_indolist_words`) from the left sidebar
+3. Click **Import** tab
+4. Click **Choose File**
+5. Select: `database/indolist_schema_revised.sql`
+6. Click **Go**
+7. Wait for completion (may take 1-2 minutes on free hosting)
+
+**Option B: Via MySQL Command (if available)**
 
 ```bash
-# 1. Install Railway CLI (if not already installed)
-npm install -g @railway/cli
-
-# 2. Login to Railway
-railway login
-
-# 3. Link to your project
-railway link
-
-# 4. Add MySQL database
-railway add mysql
-
-# 5. Import the SQL file
-railway run mysql -h $MYSQLHOST -P $MYSQLPORT -u $MYSQLUSER -p$MYSQLPASSWORD $MYSQLDATABASE < database/indolist_schema.sql
+mysql -h sql305.infinityfree.com -u if0_41268719 -p if0_41268719_indolist_words < indolist_schema_revised.sql
 ```
 
-### Option 2: phpMyAdmin (Web Interface)
+### Step 4: Configure Connection
 
-1. **Deploy MySQL on Railway**
-   - Go to your Railway project
-   - Click "New" → "Database" → "MySQL"
-   - Wait for deployment to complete
+The database configuration is already set in `database/config.php`:
 
-2. **Get Connection Details**
-   - Click on the MySQL service
-   - Go to "Variables" tab
-   - Note: `MYSQLHOST`, `MYSQLPORT`, `MYSQLUSER`, `MYSQLPASSWORD`, `MYSQLDATABASE`
-
-3. **Access phpMyAdmin**
-   - Railway provides a web interface (check "Generate Domain" on MySQL service)
-   - Or connect via external phpMyAdmin installation
-
-4. **Import SQL File**
-   - Click "Import" tab
-   - Choose file: `database/indolist_schema.sql`
-   - Click "Go"
-   - Wait for import to complete (~30-60 seconds)
-
-### Option 3: MySQL CLI (Direct Connection)
-
-```bash
-# Connect to Railway MySQL
-mysql -h <MYSQLHOST> -P <MYSQLPORT> -u <MYSQLUSER> -p<MYSQLPASSWORD> <MYSQLDATABASE>
-
-# Import the SQL file
-source /path/to/indolist_schema.sql;
-
-# Or use pipe
-mysql -h <MYSQLHOST> -P <MYSQLPORT> -u <MYSQLUSER> -p<MYSQLPASSWORD> <MYSQLDATABASE> < database/indolist_schema.sql
+```php
+define('DB_HOST', 'sql305.infinityfree.com');
+define('DB_NAME', 'if0_41268719_indolist_words');
+define('DB_USER', 'if0_41268719');
+define('DB_PASS', '');  // Will use your vPanel password
 ```
 
-### Option 4: HeidiSQL / MySQL Workbench
+**⚠️ IMPORTANT:** Update the password in `config.php`:
 
-1. **Create New Connection**
-   - Host: `MYSQLHOST` (from Railway variables)
-   - Port: `MYSQLPORT` (usually 3306)
-   - Username: `MYSQLUSER`
-   - Password: `MYSQLPASSWORD`
-   - Database: `MYSQLDATABASE`
+```php
+define('DB_PASS', 'your_vpanel_password_here');
+```
 
-2. **Import SQL File**
-   - Open query browser
-   - Load `database/indolist_schema.sql`
-   - Execute (F5)
+### Step 5: Test Connection
+
+1. Upload all files to your InfinityFree account via FTP or File Manager
+2. Access the test script in your browser:
+   ```
+   http://yourdomain.com/database/test_connection.php
+   ```
+3. You should see a JSON response like:
+   ```json
+   {
+       "success": true,
+       "status": "connected",
+       "host": "sql305.infinityfree.com",
+       "database": "if0_41268719_indolist_words",
+       "total_words": 112609,
+       "message": "Database connection successful!"
+   }
+   ```
+
+### Step 6: Delete Test File
+
+**⚠️ SECURITY:** After confirming the connection works, delete `test_connection.php`!
 
 ---
 
-## 🔧 PHP Integration
+## 🔧 Troubleshooting
 
-### Environment Variables (Railway Auto-Provides)
+### "Connection refused" or "Can't connect to MySQL server"
 
-```env
-MYSQLHOST=mysql.railway.internal
-MYSQLPORT=3306
-MYSQLUSER=root
-MYSQLPASSWORD=your_auto_generated_password
-MYSQLDATABASE=railway
-```
+1. **Check credentials**: Verify host, username, password in `config.php`
+2. **Wait for propagation**: New databases may take 5-10 minutes to activate
+3. **Check MySQL hostname**: InfinityFree may use different hosts (sql300-sql310)
 
-### Basic Connection Example
+### "Access denied for user"
 
-```php
-<?php
-// db.php
-$host = getenv('MYSQLHOST');
-$port = getenv('MYSQLPORT');
-$user = getenv('MYSQLUSER');
-$pass = getenv('MYSQLPASSWORD');
-$db   = getenv('MYSQLDATABASE');
+1. **Verify password**: Ensure you're using your vPanel password
+2. **Check username format**: Must include `if0_` prefix
+3. **Database not created**: Ensure database exists in vPanel
 
-$dsn = "mysql:host={$host};port={$port};dbname={$db};charset=utf8mb4";
+### "Unknown database"
 
-$pdo = new PDO($dsn, $user, $pass, [
-    PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION,
-    PDO::ATTR_DEFAULT_FETCH_MODE => PDO::FETCH_ASSOC,
-]);
-?>
-```
+1. **Create database first**: Use vPanel to create the database
+2. **Check database name**: Must include `if0_` prefix exactly
 
-### Search Function Example
+### Import fails or times out
 
-```php
-<?php
-function searchWords($pdo, $prefix = '', $suffix = '', $limit = 100) {
-    $sql = "SELECT word FROM indolist_words WHERE 1=1";
-    $params = [];
-    
-    if ($prefix !== '') {
-        $sql .= " AND word LIKE :prefix";
-        $params[':prefix'] = $prefix . '%';
-    }
-    
-    if ($suffix !== '') {
-        $sql .= " AND word LIKE :suffix";
-        $params[':suffix'] = '%' . $suffix;
-    }
-    
-    $sql .= " LIMIT :limit";
-    
-    $stmt = $pdo->prepare($sql);
-    foreach ($params as $key => $value) {
-        $stmt->bindValue($key, $value);
-    }
-    $stmt->bindValue(':limit', (int)$limit, PDO::PARAM_INT);
-    $stmt->execute();
-    
-    return $stmt->fetchAll(PDO::FETCH_COLUMN);
-}
+InfinityFree has limitations on free accounts:
 
-// Usage
-$words = searchWords($pdo, 'ber', 'kan', 50);
-print_r($words);
-?>
-```
+1. **Split the SQL file**: Use a tool to split into smaller batches
+2. **Import via phpMyAdmin**: More reliable than command line
+3. **Import during off-peak**: Try early morning or late night
+4. **Consider upgrade**: Free accounts have resource limits
+
+### "Got error 28 from storage engine" (No space)
+
+InfinityFree free accounts have limited disk space:
+
+1. **Check disk quota**: vPanel → Disk Usage
+2. **Delete unnecessary files**: Remove unused files from `htdocs`
+3. **Optimize table**: In phpMyAdmin, run:
+   ```sql
+   OPTIMIZE TABLE indolist_words;
+   ```
 
 ---
 
-## ✅ Verification
+## 📊 Verify Import
 
-After importing, verify the data:
+After import, verify in phpMyAdmin:
 
 ```sql
--- Count total words (should be 112,630)
-SELECT COUNT(*) as total_words FROM indolist_words;
+-- Should return 112609
+SELECT COUNT(*) AS total_words FROM indolist_words;
 
 -- Sample words
 SELECT * FROM indolist_words LIMIT 10;
 
--- Words starting with 'ber'
-SELECT word FROM indolist_words WHERE word LIKE 'ber%' LIMIT 10;
-
--- Words ending with 'kan'
-SELECT word FROM indolist_words WHERE word LIKE '%kan' LIMIT 10;
-
--- Word length statistics
-SELECT 
-    MIN(word_length) as min_len,
-    MAX(word_length) as max_len,
-    AVG(word_length) as avg_len
-FROM indolist_words;
+-- Check table size
+SHOW TABLE STATUS LIKE 'indolist_words';
 ```
 
 ---
 
-## ⚡ Performance Optimization
+## 🔒 Security Best Practices
 
-### Query Examples
+### 1. Protect config.php
 
-```sql
--- Fast prefix search (uses idx_word_prefix_5)
-SELECT word FROM indolist_words 
-WHERE word LIKE 'ber%' 
-ORDER BY word_length 
-LIMIT 100;
-
--- Fast suffix search (full scan, but optimized)
-SELECT word FROM indolist_words 
-WHERE word LIKE '%kan' 
-LIMIT 100;
-
--- Combined search
-SELECT word FROM indolist_words 
-WHERE word LIKE 'pe%' AND word LIKE '%an'
-LIMIT 100;
-
--- Filter by first letter (uses idx_first_letter)
-SELECT word FROM indolist_words 
-WHERE first_letter = 'a'
-ORDER BY word_length
-LIMIT 50;
+Add to `.htaccess` in database folder:
+```apache
+<Files "config.php">
+    Order Allow,Deny
+    Deny from all
+</Files>
 ```
 
-### Recommended Indexes for Production
+### 2. Use FTP Securely
 
-The schema already includes optimized indexes. For heavy workloads, consider:
+- Use SFTP if available
+- Never share FTP credentials
+- Change password periodically
 
+### 3. Limit Database Access
+
+In phpMyAdmin, ensure only your username has access:
 ```sql
--- Composite index for common prefix+length queries
-CREATE INDEX idx_prefix_length ON indolist_words (word(5), word_length);
+SHOW GRANTS FOR 'if0_41268719'@'%';
+```
 
--- Full-text search (alternative approach)
-ALTER TABLE indolist_words ADD FULLTEXT INDEX ft_word (word);
+### 4. Delete Test Files
+
+After setup, delete:
+- `database/test_connection.php`
+- Any other test/debug files
+
+---
+
+## 📁 File Structure (Upload to InfinityFree)
+
+```
+htdocs/  (or your domain's root folder)
+├── index.php
+├── app.php
+├── api.php
+├── api_classes.php
+├── indolist_1.0.0.txt
+├── test_backend.php
+├── README.md
+├── cache/
+│   ├── words_index.json
+│   └── custom_words.json
+└── database/
+    ├── config.php              ← Upload this
+    ├── indolist_schema_revised.sql  ← Import via phpMyAdmin
+    └── DATABASE_GUIDE.md       ← Reference only
 ```
 
 ---
 
-## 🔒 Security Notes
+## ⚙️ InfinityFree Limitations (Free Account)
 
-1. **SQL Injection**: Always use prepared statements (see examples)
-2. **Connection Security**: Railway MySQL is internal-only by default
-3. **Credentials**: Never commit `.env` files with database credentials
-4. **SSL**: Enable SSL for production connections if exposed externally
+| Resource | Limit |
+|----------|-------|
+| Disk Space | 5 GB |
+| Bandwidth | Unlimited (fair use) |
+| MySQL Databases | 400 |
+| PHP Memory | Limited |
+| Execution Time | 30 seconds |
+| File Upload Size | ~10 MB |
 
----
-
-## 📊 Database Statistics
-
-| Metric | Value |
-|--------|-------|
-| Total Words | 112,630 |
-| SQL File Size | ~2.3 MB |
-| Estimated DB Size | ~5-8 MB |
-| Import Time | ~30-60 seconds |
-| MySQL Version | 8.0+ |
-
----
-
-## 🛠 Troubleshooting
-
-### Import Fails with "Packet Too Large"
-```sql
--- Increase max_allowed_packet in MySQL config
-SET GLOBAL max_allowed_packet = 67108864; -- 64MB
-```
-
-### Character Encoding Issues
-```sql
--- Ensure proper charset
-SET NAMES utf8mb4;
-ALTER TABLE indolist_words CONVERT TO CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;
-```
-
-### Connection Timeout
-- Railway MySQL may need public access enabled
-- Add your IP to allowlist in Railway dashboard
-- Or use Railway's internal network
+**Tips:**
+- The SQL file is ~2.2 MB, well within limits
+- Import may take longer on free hosting
+- Consider importing during off-peak hours
 
 ---
 
 ## 📞 Support
 
-For issues with Railway MySQL:
-- Railway Docs: https://docs.railway.app/databases/mysql
-- Railway Discord: https://discord.gg/railway
+**InfinityFree Support:**
+- Forum: `https://forum.infinityfree.com`
+- Knowledge Base: `https://infinityfree.net/support`
 
-For issues with this schema:
-- Check the SQL file is complete (ends with `SET autocommit = 1;`)
-- Verify all 112,630 words imported: `SELECT COUNT(*) FROM indolist_words;`
+**For this project:**
+- Check `database/config.php` for connection settings
+- Run `database/test_connection.php` to diagnose issues
 
 ---
 
-**Generated**: 2026-02-27  
-**Schema Version**: 1.0  
-**Word List Version**: indolist_1.0.0
+## ✅ Quick Checklist
+
+- [ ] Created database in InfinityFree vPanel
+- [ ] Noted MySQL credentials (host, username, password)
+- [ ] Updated `database/config.php` with correct password
+- [ ] Imported `indolist_schema_revised.sql` via phpMyAdmin
+- [ ] Tested connection with `test_connection.php`
+- [ ] Verified word count (112,609 words)
+- [ ] Deleted `test_connection.php` after testing
+- [ ] Protected `config.php` with .htaccess
+
+---
+
+**Database Name:** `if0_41268719_indolist_words`  
+**SQL File:** `database/indolist_schema_revised.sql`  
+**Config File:** `database/config.php`

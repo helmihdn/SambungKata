@@ -1,0 +1,31 @@
+DATABASE CLEANUP AND CONSOLIDATION REPORT
+==========================================
+Date: 2026-02-28 07:08:33
+
+FILES DELETED:
+- indolist_1.0.0.txt
+- valid_words.txt
+- update_katabaru.txt
+- process_words.php
+- update_data_files.php
+- merge_update.php
+- update_database.php
+- update_from_validated.php
+- validate_output.php
+- verify_words.php
+- check_words.php
+
+FILES UPDATED:
+- cache/words_index.json
+- database/indolist_schema_revised.sql
+- cache/custom_words.json (cleaned)
+
+FINAL STATISTICS:
+- Total valid words: 61719
+- JSON file size: 1.18 MB
+- SQL file size: 1.08 MB
+
+VALIDATION:
+- ASCII letters only: PASSED
+- No duplicates: PASSED
+- JSON/SQL consistency: PASSED
